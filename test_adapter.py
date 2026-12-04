@@ -1,0 +1,72 @@
+import pathlib
+import random
+import subprocess
+import unittest
+
+FIXTURE = pathlib.Path("fixtures/asymmetric.sash").read_bytes()
+SEP = "<|action_sep|>"
+
+def wire(dx=0, dy=0, wheel=0, slices=None):
+    return ("<|action_start|>" + SEP.join(
+        [f"{dx} {dy} {wheel}", *(slices if slices is not None else [""] * 6)]
+    ) + "<|action_end|>").encode()
+
+def invoke(data=FIXTURE, argv=(), env=None):
+    return subprocess.run(["./wine-input-adapter", *argv], input=data,
+                          capture_output=True, check=False, env=env, timeout=5)
+
+def trace(data):
+    r = invoke(data, ["--dry-run"])
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    lines = r.stdout.decode().splitlines()
+    return [tuple(map(int, line.split(","))) for line in lines[2:]]
+
+class Adapter(unittest.TestCase):
+    def test_default_is_dry(self):
+        self.assertEqual(invoke().stdout, invoke(argv=["--dry-run"]).stdout)
+        self.assertEqual(invoke().returncode, 0)
+
+    def test_signed_motion_totals(self):
+        rng = random.Random(42)
+        cases = [(-7, 11, -2), (1024, -1024, 12), (-1024, 1024, -12)]
+        cases += [(rng.randint(-1024, 1024), rng.randint(-1024, 1024),
+                   rng.randint(-12, 12)) for _ in range(80)]
+        for expected in cases:
+            rows = trace(wire(*expected))
+            self.assertEqual(tuple(sum(v for _, t, c, v in rows if t == 2 and c == axis)
+                                   for axis in [0, 1, 8]), expected)
+
+    def test_button_edges_and_holds(self):
+        rows = trace(FIXTURE)
+        self.assertEqual([(t,c,v) for t,k,c,v in rows if k == 1], [
+            (33_333_333, 273, 1), (66_666_666, 17, 1),
+            (100_000_000, 17, 0), (133_333_333, 273, 0)
+        ])
+
+    def test_releases_at_turn_end(self):
+        rows = trace(wire(slices=["W RB"] * 6))
+        self.assertEqual([(t,c,v) for t,k,c,v in rows if k == 1], [
+            (0, 17, 1), (0, 273, 1), (200_000_000, 17, 0), (200_000_000, 273, 0)
+        ])
+
+    def test_idle_is_silent(self):
+        self.assertEqual(trace(wire()), [])
+
+    def test_rejects_invalid_before_emitting(self):
+        for invalid in [b"", FIXTURE.replace(b"RB W", b"RB RB"), wire(dy=-1025),
+                        wire(wheel=13), FIXTURE.replace(b"RB W", b"Alt F4"),
+                        FIXTURE.replace(SEP.encode(), b"", 1), FIXTURE+b"\0",
+                        FIXTURE+b"x", FIXTURE*40]:
+            r=invoke(invalid)
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(r.stdout, b"")
+
+    def test_does_not_offer_seat_wide_input(self):
+        r = invoke(argv=["--live-isolated-x11", "0x456"])
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, b"")
+        self.assertIn(b"--dry-run", r.stderr)
+
+if __name__=="__main__":
+    unittest.main()

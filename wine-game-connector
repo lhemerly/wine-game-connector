@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+bin=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+x11="$bin/wine-game-x11"
+usage() {
+    cat <<'HELP'
+Usage: wine-game-connector COMMAND [arguments]
+  nodes                                  List Gamescope PipeWire capture sources
+  check DISPLAY XID CLASS                Verify the exact focused X11 window
+  click DISPLAY XID CLASS X Y BUTTON     Send one scoped XTest click (1/2/3)
+  frame DISPLAY XID CLASS NODE FILE      Save one 960x540 RGB24 frame
+  record DISPLAY XID CLASS NODE SECS FILE
+                                         Record a silent MP4, at most 60 seconds
+  sash                                   Decode one Lumine-style action from stdin
+Check that NODE and DISPLAY belong to the same isolated Gamescope instance.
+Click coordinates are native window pixels. No /dev/uinput access is used.
+HELP
+}
+if (( $# == 0 )); then usage; exit 0; fi
+cmd=$1; shift
+case "$cmd" in
+  --help|-h) usage ;;
+  nodes)
+    (( $# == 0 )) || exit 2
+    timeout 5 pw-dump | jq -r '.[] | select(.type=="PipeWire:Interface:Node" and .info.props["node.name"]=="gamescope") | [.id,.info.props["node.description"]] | @tsv';;
+  check|click) exec "$x11" "$cmd" "$@" ;;
+  sash) (( $# == 0 )) || exit 2; exec "$bin/wine-input-adapter" ;;
+  frame|record)
+    if [[ $cmd == frame ]]; then
+      (( $# == 5 )) || exit 2
+      secs=0; out=$5; count=1
+    else
+      (( $# == 6 )) || exit 2
+      [[ $5 =~ ^([1-9]|[1-5][0-9]|60)$ ]] || exit 2
+      secs=$5; out=$6; count=$((secs*12))
+    fi
+    xp=("$1" "$2" "$3")
+    node=$4
+    [[ $node =~ ^[1-9][0-9]{0,8}$ && -n $out && ! -e $out && ! -L $out ]] || exit 2
+    "$0" nodes | awk -v id="$node" '$1==id {seen=1} END {exit !seen}'
+    "$x11" check "${xp[@]}"
+    umask 077
+    tmp=$(mktemp -d -- "$(dirname -- "$out")/.wine-capture.XXXXXXXX")
+    trap 'rm -f -- "$tmp/out"; rmdir -- "$tmp"' EXIT
+    if [[ $cmd == frame ]]; then
+      timeout 8 gst-launch-1.0 -q pipewiresrc "path=$node" num-buffers=1 ! videoconvert ! videoscale ! video/x-raw,format=RGB,width=960,height=540 ! fdsink fd=1 >"$tmp/out"
+      [[ $(wc -c <"$tmp/out") == 1555200 ]]
+    else
+      # Confirm focus throughout recording; discard the entire file if the target changes.
+      (
+        set +e
+        timeout "$((secs+10))" gst-launch-1.0 -q pipewiresrc "path=$node" do-timestamp=true ! videoconvert ! videoscale ! videorate ! video/x-raw,format=RGB,width=960,height=540,framerate=12/1 ! fdsink fd=1 |
+          timeout "$((secs+10))" ffmpeg -hide_banner -loglevel error -nostdin -f rawvideo -pixel_format rgb24 -video_size 960x540 -framerate 12 -i pipe:0 -frames:v "$count" -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart -f mp4 "$tmp/out"
+        rc=("${PIPESTATUS[@]}")
+        [[ ${rc[1]} == 0 && ( ${rc[0]} == 0 || ${rc[0]} == 141 ) ]]
+      ) &
+      pid=$!
+      while kill -0 "$pid" 2>/dev/null; do
+        if ! "$x11" check "${xp[@]}"; then
+          wait "$pid" || true
+          exit 1
+        fi
+        sleep .2
+      done
+      wait "$pid"
+      [[ $(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$tmp/out") == "$count" ]]
+    fi
+    "$x11" check "${xp[@]}"
+    ln -T -- "$tmp/out" "$out"
+    ;;
+  *) usage >&2; exit 2 ;;
+esac

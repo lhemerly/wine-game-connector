@@ -7,26 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int num(const char *p, int base, unsigned long max, unsigned long *v) {
-    char *end;
-    if (!*p || *p=='-' || *p=='+' || *p==' ') return 0;
-    errno=0;
-    *v=strtoul(p,&end,base);
-    return !errno && !*end && *v<=max;
-}
-static int check(Display *d, Window w, const char *klass) {
-    Window focus;
-    int revert;
-    XClassHint hint={0};
-    XWindowAttributes attr;
-    XGetInputFocus(d,&focus,&revert);
-    if (focus!=w || !XGetWindowAttributes(d,w,&attr) || attr.map_state!=IsViewable ||
-        !XGetClassHint(d,w,&hint)) return 0;
-    int ok=hint.res_class && !strcmp(hint.res_class,klass);
-    if (hint.res_name) XFree(hint.res_name);
-    if (hint.res_class) XFree(hint.res_class);
-    return ok;
-}
+#include "x11-target.h"
 int main(int argc, char **argv) {
     unsigned long id,x=0,y=0,b=0;
     int clicking=argc==8 && !strcmp(argv[1],"click");

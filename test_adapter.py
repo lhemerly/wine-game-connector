@@ -62,6 +62,16 @@ class Adapter(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertEqual(r.stdout, b"")
 
+    def test_x11_rejects_unavailable_target(self):
+        r = invoke(argv=["--x11", ":65535", "0x1", "Fixture"])
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, b"")
+
+    def test_x11_parser_rejects_before_opening_display(self):
+        r = invoke(b"malformed", ["--x11", ":65535", "0x1", "Fixture"])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn(b"Invalid or unsupported SASH action", r.stderr)
+
     def test_does_not_offer_seat_wide_input(self):
         r = invoke(argv=["--live-isolated-x11", "0x456"])
         self.assertEqual(r.returncode, 2)

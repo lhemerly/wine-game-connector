@@ -1,6 +1,6 @@
 # Wine Game Connector
 
-A Linux command-line connector for Wine games running in Gamescope. Capture RGB frames and MP4 clips through PipeWire, send mouse clicks to a focused X11 window, and decode SASH actions into CSV event schedules.
+A Linux command-line connector for Wine games running in Gamescope. Capture RGB frames and MP4 clips through PipeWire, send mouse clicks to a focused X11 window, and send keyboard and mouse actions with SASH.
 
 ## Install
 
@@ -24,11 +24,12 @@ wine-game-connector frame "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" "$NODE_ID" 
 wine-game-connector record "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" "$NODE_ID" 20 clip.mp4
 wine-game-connector click "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" 640 400 3
 wine-game-connector sash < fixtures/asymmetric.sash
+wine-game-connector play-sash "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" < fixtures/asymmetric.sash
 ```
 
 - **Capture:** 960 × 540 RGB24 frames or silent MP4 clips at 12 fps, up to 60 seconds.
 - **Mouse:** left (1), middle (2), and right (3) clicks in native window pixels.
-- **SASH:** one 200 ms action decoded into six timed slices, printed as CSV.
+- **SASH:** six timed slices over 200 ms. Preview an action as CSV, or send it to a focused X11 window. Actions support W/A/S/D/Q/E, arrows, Space, left Shift/Ctrl, the three mouse buttons, relative movement, and vertical scrolling. Each action releases its held keys and buttons at the end.
 
 Use a dedicated Gamescope session for the target window. The connector checks X11 focus before clicking and during capture.
 

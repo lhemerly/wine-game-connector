@@ -11,7 +11,8 @@ Usage: wine-game-connector COMMAND [arguments]
   frame DISPLAY XID CLASS NODE FILE      Save one 960x540 RGB24 frame
   record DISPLAY XID CLASS NODE SECS FILE
                                          Record a silent MP4, at most 60 seconds
-  sash                                   Decode one Lumine-style action from stdin
+  sash                                   Decode one SASH action from stdin
+  play-sash DISPLAY XID CLASS             Send one SASH action to an X11 window
 Check that NODE and DISPLAY belong to the same isolated Gamescope instance.
 Click coordinates are native window pixels. No /dev/uinput access is used.
 HELP
@@ -25,6 +26,7 @@ case "$cmd" in
     timeout 5 pw-dump | jq -r '.[] | select(.type=="PipeWire:Interface:Node" and .info.props["node.name"]=="gamescope") | [.id,.info.props["node.description"]] | @tsv';;
   check|click) exec "$x11" "$cmd" "$@" ;;
   sash) (( $# == 0 )) || exit 2; exec "$bin/wine-input-adapter" ;;
+  play-sash) (( $# == 3 )) || exit 2; exec "$bin/wine-input-adapter" --x11 "$@" ;;
   frame|record)
     if [[ $cmd == frame ]]; then
       (( $# == 5 )) || exit 2

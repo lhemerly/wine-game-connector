@@ -2,9 +2,9 @@ PREFIX ?= /usr/local
 CFLAGS ?= -O2 -std=c11 -Wall -Wextra -Werror -pedantic
 .PHONY: all check install clean
 all: wine-input-adapter wine-game-x11
-wine-input-adapter: sash.c
-	$(CC) $(CFLAGS) -o $@ $<
-wine-game-x11: input.c
+wine-input-adapter: sash.c sash-x11.h x11-target.h
+	$(CC) $(CFLAGS) -o $@ $< -lX11 -lXtst
+wine-game-x11: input.c x11-target.h
 	$(CC) $(CFLAGS) -o $@ $< -lX11 -lXtst
 check: all
 	python3 test_adapter.py

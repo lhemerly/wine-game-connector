@@ -93,9 +93,15 @@ static void build(const struct action *a,struct batch b[N+1]) {
         prior=next;
     }
 }
+#include "sash-x11.h"
+
 int main(int argc,char **argv) {
-    if (argc!=1 && (argc!=2 || strcmp(argv[1],"--dry-run"))) {
-        fputs("Usage: wine-input-adapter [--dry-run]\n",stderr);
+    int live=argc==5 && !strcmp(argv[1],"--x11");
+    unsigned long id=0;
+    if ((!live && argc!=1 && (argc!=2 || strcmp(argv[1],"--dry-run"))) ||
+        (live && (!argv[2][0] || strncmp(argv[3],"0x",2) ||
+                  !num(argv[3],16,0xffffffffUL,&id) || !id || !argv[4][0]))) {
+        fputs("Usage: wine-input-adapter [--dry-run | --x11 DISPLAY XID CLASS]\n",stderr);
         return 2;
     }
     char raw[4097];
@@ -106,6 +112,7 @@ int main(int argc,char **argv) {
     if (!parse(raw,&a)) goto invalid;
     struct batch b[N+1]={0};
     build(&a,b);
+    if (live) return dispatch(argv[2],id,argv[4],b);
     printf("decoded,%d,%d,%d\n",a.motion[0],a.motion[1],a.motion[2]);
     puts("offset_ns,type,linux_code,value");
     for (int i=0;i<=N;i++) for (unsigned j=0;j<b[i].len;j++) {

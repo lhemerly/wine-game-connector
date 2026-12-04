@@ -55,12 +55,28 @@ class Adapter(unittest.TestCase):
 
     def test_rejects_invalid_before_emitting(self):
         for invalid in [b"", FIXTURE.replace(b"RB W", b"RB RB"), wire(dy=-1025),
-                        wire(wheel=13), FIXTURE.replace(b"RB W", b"Alt F4"),
+                        wire(wheel=13), FIXTURE.replace(b"RB W", b"NoSuchKeyName F4"),
                         FIXTURE.replace(SEP.encode(), b"", 1), FIXTURE+b"\0",
                         FIXTURE+b"x", FIXTURE*40]:
             r=invoke(invalid)
             self.assertEqual(r.returncode, 2)
             self.assertEqual(r.stdout, b"")
+
+    def test_extended_names_and_raw_codes(self):
+        rows = trace(wire(slices=["1 Tab F5 Shift_R code:24", "", "", "", "", ""]))
+        self.assertEqual([(t, c, v) for n, t, c, v in rows if n == 0 and t in (3,4)], [
+            (3,49,1), (3,65289,1), (3,65474,1), (3,65506,1), (4,24,1)
+        ])
+        self.assertEqual(sum(1 for _, t, _, v in rows if t in (3,4) and v == 0), 5)
+
+    def test_key_alias_and_raw_code_validation(self):
+        for token in ("W w", "Enter Return", "code:7", "code:256", "code:22oops", "not_a_keysym"):
+            self.assertEqual(invoke(wire(slices=[token] + [""]*5)).returncode, 2)
+
+    def test_more_than_thirty_two_keys(self):
+        tokens = " ".join(f"code:{8+i}" for i in range(64))
+        rows = trace(wire(slices=[tokens]+[""]*5))
+        self.assertEqual(sum(1 for _, t, _, v in rows if t == 4 and v == 1), 64)
 
     def test_x11_rejects_unavailable_target(self):
         r = invoke(argv=["--x11", ":65535", "0x1", "Fixture"])

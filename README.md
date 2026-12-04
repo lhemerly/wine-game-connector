@@ -29,9 +29,11 @@ wine-game-connector play-sash "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" < fixtu
 
 - **Capture:** 960 × 540 RGB24 frames or silent MP4 clips at 12 fps, up to 60 seconds.
 - **Mouse:** left (1), middle (2), and right (3) clicks in native window pixels.
-- **SASH:** six timed slices over 200 ms. Preview an action as CSV, or send it to a focused X11 window. Actions support W/A/S/D/Q/E, arrows, Space, left Shift/Ctrl, the three mouse buttons, relative movement, and vertical scrolling. Each action releases its held keys and buttons at the end.
+- **SASH:** six timed slices over 200 ms. Preview an action as CSV, or send it to a focused X11 window. Actions accept names from the target X11 keyboard map (such as `1`, `Tab`, `F5`, and `Shift_R`) or a native keycode as `code:NN`. They also carry three mouse buttons, relative movement, and vertical scrolling. Each action releases its held keys and buttons at the end.
 
-Use a dedicated Gamescope session for the target window. The connector checks X11 focus before clicking and during capture.
+Use a dedicated Gamescope session for the target window. The connector checks the focused window during input and capture.
+
+Use space-separated keys in a slice for chords. A key name selects the physical key; add a modifier explicitly when needed. In CSV previews, extended keysyms use event type 3 and native keycodes use type 4. Existing event codes keep their original meaning.
 
 ## Development
 

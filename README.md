@@ -1,21 +1,21 @@
 # Wine Game Connector
 
-A local command-line utility for game UI testing under Wine and Gamescope on Linux. Use it to obtain screenshots or a short clip and issue an explicit, one-off mouse click to a verified X11 window. It does not run a model, launch Battle.net, enter credentials, or queue matches.
+A Linux command-line connector for Wine games running in Gamescope. Capture RGB frames and MP4 clips through PipeWire, send mouse clicks to a focused X11 window, and decode SASH actions into CSV event schedules.
 
-## Build and install
+## Install
 
-Build dependencies: a C11 compiler, Make, libX11, libXtst, and Linux UAPI headers. Python 3 is used only for the test suite. Capture additionally needs PipeWire (`pw-dump`), jq, FFmpeg with libx264, and GStreamer with `pipewiresrc`, `videoconvert`, `videoscale`, and `videorate`. The command uses Bash and GNU coreutils.
+Build with a C11 compiler, Make, Linux UAPI headers, libX11, and libXtst. The CLI uses Bash and GNU coreutils. For capture, install PipeWire, jq, GStreamer with `pipewiresrc`, and FFmpeg with libx264.
 
 ```sh
-make check
-make install PREFIX="$HOME/.local"   # On the current user's PATH
-# For all users, first review the Makefile, then:
-sudo make install                   # Defaults to /usr/local/bin
+make
+make install PREFIX="$HOME/.local"
 ```
 
-## Run
+For a system-wide install, run `sudo make install` after building.
 
-Use a dedicated Gamescope session that contains only the intended test application. Determine the target display, focused window ID and exact class (for example with `xprop -root _NET_ACTIVE_WINDOW` and `xprop -id WINDOW WM_CLASS` on that display). If multiple Gamescope capture sources exist, verify that your chosen node is from the same session as the target display; the connector cannot infer this mapping.
+## Use
+
+Select the Gamescope display, window ID, exact window class, and matching PipeWire node. Use `xprop -root _NET_ACTIVE_WINDOW` and `xprop -id WINDOW WM_CLASS` on the target display.
 
 ```sh
 wine-game-connector nodes
@@ -26,15 +26,12 @@ wine-game-connector click "$DISPLAY_ID" "$WINDOW_ID" "$WINDOW_CLASS" 640 400 3
 wine-game-connector sash < fixtures/asymmetric.sash
 ```
 
-`frame` produces packed RGB24, 960×540. `record` writes a silent MP4 at 12 fps, up to 60 seconds. Neither overwrites its output path. Click coordinates are **native window pixels**, not coordinates from the scaled capture. Buttons 1, 2, and 3 are left, middle, and right. Input requires the exact focused X11 window and checks that the point is unobstructed. X11 checks cannot see compositor-wide focus; use an isolated Gamescope session. The recorder checks focus periodically and discards the output if it observes a change. Do not film sign-in or private content.
+- **Capture:** 960 × 540 RGB24 frames or silent MP4 clips at 12 fps, up to 60 seconds.
+- **Mouse:** left (1), middle (2), and right (3) clicks in native window pixels.
+- **SASH:** one 200 ms action decoded into six timed slices, printed as CSV.
 
-`sash` decodes one action into a CSV event schedule and is dry-run only. It handles a limited key vocabulary and six input slices over 200 ms. No global input, `/dev/uinput`, privileged service, kernel changes, or continuous keyboard dispatcher are included. This is a utility for local or permitted testing, not an autonomous gameplay loop.
+Use a dedicated Gamescope session for the target window. The connector checks X11 focus before clicking and during capture.
 
-The underlying Gamescope capture and XTest clicks were originally exercised on a Battle.net to Heroes of the Storm bot-only run. That recording does not establish model or native Wayland input compatibility.
+## Development
 
-For an isolated diagnostic target, compile `fixtures/moving-window.c` with
-`cc -O2 fixtures/moving-window.c -o moving-window -lX11`, then run
-`gamescope -w 960 -h 540 -b -- ./moving-window`. It prints its display and
-window ID, animates a rectangle, and prints button presses and releases. The
-window class is `ConnectorFixture`. Use the new PipeWire ID reported by
-`wine-game-connector nodes`.
+Run `make check` with Python 3. The animated X11 fixture in `fixtures/moving-window.c` prints mouse press and release events for integration testing.
